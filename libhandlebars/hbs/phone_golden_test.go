@@ -160,7 +160,7 @@ func TestFormatPhoneGBSweep(t *testing.T) {
 	h := sha256.New()
 	phoneSweep(func(in string) {
 		out := formatPhoneGB(in)
-		fmt.Fprintf(h, "%s\t%s\n", in, out)
+		_, _ = fmt.Fprintf(h, "%s\t%s\n", in, out) // a hash.Hash write never fails
 		if dump && out != in {
 			t.Logf("%s\t%s", in, out)
 		}
