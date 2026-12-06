@@ -22,7 +22,9 @@ updates:
       # every release changes the data, and a change makes some numbers that
       # used to print as typed print formatted. Upgrade it by hand, as a
       # coordinated chaincode upgrade: update phoneNumbersVersion and the
-      # golden values in libhandlebars/hbs/phone_golden_test.go.
+      # golden values in libhandlebars/hbs/phone_golden_test.go, and bump
+      # hbs.Version if any output changed. This also stops security updates,
+      # so handle a phonenumbers advisory (govulncheck reports it) by hand.
       - dependency-name: "github.com/nyaruka/phonenumbers"
   - package-ecosystem: "github-actions"
     directory: "/"

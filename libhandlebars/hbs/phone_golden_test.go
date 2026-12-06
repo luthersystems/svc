@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"os"
 	"runtime/debug"
 	"testing"
 
@@ -18,9 +19,14 @@ import (
 // 2022) to v1.8.1 (July 2026), 22 newly allocated UK number ranges went from
 // printing as typed to printing formatted. No number that already printed
 // formatted changed format. A version bump is therefore a chaincode change
-// and is made by hand (Dependabot ignores phonenumbers). These tests fail on
-// any bump, so whoever makes one sees what changed and updates them on
-// purpose.
+// and is made by hand (Dependabot ignores phonenumbers, security updates
+// included: the Security workflow's govulncheck reports an advisory, and the
+// fix is made by hand too). These tests fail on any bump, so whoever makes
+// one sees what changed and updates them on purpose. A bump that changes
+// any output also bumps Version (version.go), which operators compare
+// across peers. substrate, whose chaincode is where this matters, pins the
+// same release in its own go.mod and checks it with its own test, since
+// minimal version selection makes svc's requirement only a minimum there.
 
 // phoneNumbersVersion is the phonenumbers release these golden values were
 // taken from.
@@ -36,13 +42,18 @@ func TestPhoneNumbersVersion(t *testing.T) {
 			continue
 		}
 		v := m.Version
-		if m.Replace != nil {
-			v = m.Replace.Version
+		if r := m.Replace; r != nil {
+			// A fork at the same tag can carry other data, and a local
+			// directory has no version: neither is the pinned release.
+			require.Equal(t, m.Path, r.Path,
+				"phonenumbers is replaced by %s %s; pin the upstream release instead", r.Path, r.Version)
+			v = r.Version
 		}
 		require.Equal(t, phoneNumbersVersion, v,
 			"phonenumbers moved: format-phone-gb's output is consensus-visible in substrate. "+
-				"Treat the bump as a chaincode change, check the golden tests in this file, "+
-				"then update phoneNumbersVersion and the golden values.")
+				"Treat the bump as a chaincode change: check the golden tests in this file, "+
+				"update phoneNumbersVersion and the golden values, and bump Version (version.go) "+
+				"if any output changed.")
 		return
 	}
 	t.Fatal("phonenumbers is not in the test binary's dependencies")
@@ -50,9 +61,10 @@ func TestPhoneNumbersVersion(t *testing.T) {
 
 // TestFormatPhoneGBGolden holds the output for inputs of each shape a
 // template passes: national and international forms, punctuation, tel:
-// URIs, extensions, Crown Dependency numbers (which share +44 but are not
-// GB, so they print as typed), other countries, vanity letters, non-ASCII
-// digits, and the ranges that became valid in past releases.
+// URIs, extensions, Crown Dependency numbers (they share +44, so a valid
+// one prints in national form like a GB number), other countries, vanity
+// letters, non-ASCII digits, and the ranges that became valid in past
+// releases.
 func TestFormatPhoneGBGolden(t *testing.T) {
 	for _, c := range []struct{ in, want string }{
 		{"02079460958", "020 7946 0958"},
@@ -120,32 +132,36 @@ func TestFormatPhoneGBGolden(t *testing.T) {
 
 // phoneSweepSHA256 is the SHA-256 of "<input>\t<output>\n" for every input
 // of phoneSweep, at phoneNumbersVersion.
-const phoneSweepSHA256 = "252893869246b7295e602a50f04ed71ee31312a79d638ebf3d5838f91516e91f"
+const phoneSweepSHA256 = "dd41ad8be8d95d130f2675579e026000229f4aae93a11fc4e8cd5946f73449b7"
 
 // phoneSweep calls fn with each sweep input: "0", five digits, then
-// "123456", cut to 10 and to 11 digits, so every six-digit UK prefix is
-// tried at both national lengths (200,000 inputs). Over 2022-2026 this
-// sweep saw 21 of the 22 ranges whose output changed.
+// "123", "1234" or "12345", so every six-digit UK prefix is tried at 9, 10
+// and 11 digits (300,000 inputs). Over 2022-2026 the 10- and 11-digit
+// inputs alone saw 21 of the 22 ranges whose output changed. It does not
+// try shorter numbers, "+44" forms or other tails; the golden table holds
+// examples of those.
 func phoneSweep(fn func(in string)) {
 	for p := range 100000 {
 		pre := fmt.Sprintf("0%05d", p)
-		fn((pre + "1234")[:10])
+		fn(pre + "123")
+		fn(pre + "1234")
 		fn(pre + "12345")
 	}
 }
 
 // TestFormatPhoneGBSweep catches a data change the golden table misses. On
-// a mismatch, run it with -v to print every formatted input, and diff that
-// against the same run at the old version.
+// a mismatch, run it with HBS_PHONE_SWEEP_DUMP=1 and -v to print every
+// formatted input, and diff that against the same run at the old version.
 func TestFormatPhoneGBSweep(t *testing.T) {
 	if testing.Short() || raceEnabled {
-		t.Skip("200,000 calls; about 3 s, much longer under the race detector")
+		t.Skip("300,000 calls; about 5 s, much longer under the race detector")
 	}
+	dump := os.Getenv("HBS_PHONE_SWEEP_DUMP") == "1"
 	h := sha256.New()
 	phoneSweep(func(in string) {
 		out := formatPhoneGB(in)
 		fmt.Fprintf(h, "%s\t%s\n", in, out)
-		if testing.Verbose() && out != in {
+		if dump && out != in {
 			t.Logf("%s\t%s", in, out)
 		}
 	})
