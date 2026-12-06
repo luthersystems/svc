@@ -17,6 +17,13 @@ updates:
       # past the rule above. Remove both rules together.
       - dependency-name: "github.com/grpc-ecosystem/grpc-gateway/v2"
         versions: [">=2.31.0"]
+      # format-phone-gb's output comes from phonenumbers' numbering data, and
+      # that output is consensus-visible in substrate's chaincode. Nearly
+      # every release changes the data, and a change makes some numbers that
+      # used to print as typed print formatted. Upgrade it by hand, as a
+      # coordinated chaincode upgrade: update phoneNumbersVersion and the
+      # golden values in libhandlebars/hbs/phone_golden_test.go.
+      - dependency-name: "github.com/nyaruka/phonenumbers"
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
