@@ -63,7 +63,7 @@ jobs:
       # catches it, and the shared workflow does not run it yet, so it runs
       # here. Keep the version equal to the shared workflow's pin.
       - name: Install golangci-lint
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10
         with:
           version: v2.15.0
           install-only: true
